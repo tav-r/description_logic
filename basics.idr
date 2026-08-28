@@ -13,6 +13,7 @@ data Concept : Type where
   Ex   : String -> Concept -> Concept
   All  : String -> Concept -> Concept
 
+-- proof-relevant interpretation of concepts
 record Interp where
   constructor MkI
   dom     : Type
@@ -32,6 +33,7 @@ Sat i d (And x y) = (Sat i d x, Sat i d y)
 Sat i d (Ex r c)  = Any (\e => (i.role r d e, Sat i e c)) i.elems
 Sat i d (All r c) = All (\e => (i.role r d e -> Sat i e c)) i.elems
 
+-- satisfyiability is decidable (recursively inherited upward from atomDec and roleDec)
 satDec : (i : Interp) -> (e : i.dom) -> (c : Concept) -> Dec $ Sat i e c
 satDec i e (Atom a)  = i.atomDec a e
 satDec i e Top       = Yes ()
