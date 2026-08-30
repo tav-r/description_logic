@@ -127,16 +127,6 @@ notAll i e r c (d :: ds) f = case i.roleDec r e d of
     No  notcd => Here (red, notcd)
     Yes cd    => There (notAll i e r c ds (\rest => f ((const cd) :: rest)))
 
-anyNot : (i : Interp) -> (e : i.dom) -> (r : String) -> (c : Concept) -> (ds : List i.dom) ->
-             Any (\d => (i.role r e d, Sat i d (Neg c))) ds -> Not (All (\d => i.role r e d -> Sat i d c) ds)
-anyNot i e r c [] f g = absurd f
-anyNot i e r c (d :: ds) f g = case i.roleDec r e d of
-                                    (No contra) => ?anyNot_rhs_3
-                                    (Yes prf)   => case satDec i d c of
-                                                        (Yes x) => ?anyNot_rhs_4
-                                                        (No contra) => ?anyNot_rhs_5
-
-
 notAllLeft : (i : Interp) -> (e : i.dom) -> (r : String) -> (c : Concept) -> Sat i e (Neg (All r c)) -> Sat i e (Ex r (Neg c))
 notAllLeft i d r c = notAll i d r c i.elems
 
