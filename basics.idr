@@ -130,8 +130,13 @@ notAll i e r c (d :: ds) f = case i.roleDec r e d of
 notAllLeft : (i : Interp) -> (e : i.dom) -> (r : String) -> (c : Concept) -> Sat i e (Neg (All r c)) -> Sat i e (Ex r (Neg c))
 notAllLeft i d r c = notAll i d r c i.elems
 
+allNot : (i : Interp) -> (e : i.dom) -> (r : String) -> (c : Concept) -> (ds : List i.dom) ->
+       All (\d => i .role r e d -> Sat i d c) ds -> Not (Any (\d => (i .role r e d, Sat i d (Neg c))) ds)
+allNot i e r c (d::ds) x (Here y) = (snd y) $ (indexAll Here x) (fst y)
+allNot i e r c (d::ds) (x::xs) (There y) = allNot i e r c ds xs y
+
 notAllRight : (i : Interp) -> (e : i.dom) -> (r : String) -> (c : Concept) -> Sat i e (Ex r (Neg c)) -> Sat i e (Neg (All r c))
-notAllRight i e r c x y = ?notAllRight_rhs
+notAllRight i e r c = flip (allNot i e r c i.elems)
 
 -- general concept inclusion
 Sub : (i : Interp) -> Concept -> Concept -> Type
