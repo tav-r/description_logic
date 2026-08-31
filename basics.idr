@@ -1,12 +1,19 @@
-import Data.List
 import Data.List.Elem
 import Data.List.Quantifiers
-import Decidable.Decidable
-import Data.Rel
-import Data.Void
-import Syntax.PreorderReasoning
 import Decidable.Equality
 
+-- utility results
+prodNotToSum : Dec a -> Not (a, b) -> Either (Not a) (Not b)
+prodNotToSum (No na)  _ = Left na
+prodNotToSum (Yes pa) f = Right (\pb => f (pa, pb))
+
+lem : Dec a -> Either a (Not a)
+lem (Yes p) = Left p
+lem (No  n) = Right n
+
+dne : Dec a -> Not (Not a) -> a
+dne (Yes p) _ = p
+dne (No  n) f = absurd (f n)
 
 -- syntax
 data Concept : Type where
@@ -51,7 +58,7 @@ satDec i e (Neg x)   = case satDec i e x of
                           No contra => Yes contra 
                           -- prf is Sat i e x, we want to construct (Sat i e (Neg x)) -> Void,
                           -- but (Sat i e (Neg x)) is Not (Sat i e x), i.e., (Sat i e x) -> Void. So if we
-                          -- if we are given a Sat i e x -> Void we can use our Sat i e x to get a Void
+                          -- are given a Sat i e x -> Void we can use our Sat i e x to get a Void
                           Yes prf   => No (\f => f prf)
 satDec i e (And x y) = case satDec i e x of
                             -- contra is Sat i e x -> Void, so we can just construct our Sat i e (And x y) -> Void
@@ -85,27 +92,19 @@ satDec i d (All r c) = all decide i.elems
 
 -- some first results
 sumOfComplements : (i : Interp) -> (e : i.dom) -> (c : Concept) -> Sat i e (Or c (Neg c))
-sumOfComplements i e c = case satDec i e c of
-                              (Yes prf) => Left prf
-                              (No contra) => Right contra
+sumOfComplements i e c = lem (satDec i e c)
 
 productOfComplements : (i : Interp) -> (e : i.dom) -> (c : Concept) -> (Not $ Sat i e (And c (Neg c)))
-productOfComplements i e c prod = case satDec i e c of
-                                       (Yes prf) => (snd prod) prf
-                                       (No contra) => contra $ fst prod
+productOfComplements i e c = uncurry $ flip apply 
 
 doubleNegElim : (i : Interp) -> (e : i.dom) -> (c : Concept) -> Sat i e (Neg (Neg c)) -> Sat i e c
-doubleNegElim i e c f = case satDec i e c of
-                             (Yes prf) => prf
-                             (No contra) => absurd $ f contra
+doubleNegElim i e c = dne (satDec i e c)
 
 doubleNegIntr : (i : Interp) -> (e : i.dom) -> (c : Concept) -> Sat i e c -> Sat i e (Neg (Neg c))
 doubleNegIntr i e c f = ($ f)
 
 deMorganAndLeft : (i : Interp) -> (e : i.dom) -> (c, d : Concept) -> Sat i e (Neg (And c d)) -> Sat i e (Or (Neg c) (Neg d))
-deMorganAndLeft i e c d f = case satDec i e c of
-                                 (Yes pc)    => Right (\pd => f (pc, pd))
-                                 (No contra) => Left contra
+deMorganAndLeft i e c d = prodNotToSum (satDec i e c)
 
 deMorganAndRight : (i : Interp) -> (e : i.dom) -> (c, d : Concept) -> Sat i e (Or (Neg c) (Neg d)) -> Sat i e (Neg (And c d))
 deMorganAndRight i e c d sum prod = either ($ fst prod) ($ snd prod) sum
@@ -177,14 +176,11 @@ Models : Interp -> (TBox, ABox) -> Type
 Models i (t, a) = (All (SatT i) t, All (SatA i) a)
 
 namespace University
-  public export
   data D = Mary | Betty | Hugo | CS600 | Ph456 | C5
 
-  public export
   allD : List D
   allD = [Mary, Betty, Hugo, CS600, Ph456, C5]
 
-  public export
   totD : (d : D) -> Elem d University.allD
   totD Mary  = Here
   totD Betty = There Here
@@ -193,7 +189,6 @@ namespace University
   totD Ph456 = There $ There $ There $ There Here
   totD C5    = There $ There $ There $ There $ There Here
 
-  public export
   atomB : String -> D -> Bool
   atomB "Person"  Mary  = True
   atomB "Person"  Betty = True
@@ -211,15 +206,12 @@ namespace University
   atomB "UGC"     CS600 = True
   atomB _         _     = False
 
-  public export
   atomT : String -> D -> Type
   atomT a d = atomB a d = True
 
-  public export
   atomDecT : (a : String) -> (d : D) -> Dec (atomT a d)
   atomDecT a d = decEq (atomB a d) True
 
-  public export
   roleB : String -> D -> D -> Bool
   roleB "teaches" Mary  CS600 = True
   roleB "teaches" Hugo  Ph456 = True
@@ -229,15 +221,12 @@ namespace University
   roleB "attends" Betty Ph456 = True
   roleB _         _     _     = False
 
-  public export
   roleT : String -> D -> D -> Type
   roleT r d e = roleB r d e = True
 
-  public export
   roleDecT : (r : String) -> (d, e : D) -> Dec (roleT r d e)
   roleDecT r d e = decEq (roleB r d e) True
 
-  public export
   indivD : String -> D
   indivD "Mary"  = Mary
   indivD "Betty" = Betty
@@ -246,17 +235,14 @@ namespace University
   indivD "Ph456" = Ph456
   indivD _       = C5
 
-  public export
   university : Interp
   university = MkI D allD totD atomT atomDecT roleT roleDecT indivD
 
-  public export
   tbox : TBox
   tbox = [ Eqv (Atom "Teacher") (And (Atom "Person") (Ex "teaches" (Atom "Course")))
          , Eqv (Atom "Student") (And (Atom "Person") (Ex "attends" (Atom "Course")))
          ]
 
-  public export
   abox : ABox
   abox = [ CA (Atom "Person") "Mary"
          , CA (Atom "Course") "CS600"
@@ -268,4 +254,43 @@ namespace University
          , RA "attends" "Betty" "Ph456"
          , RA "attends" "Mary" "Ph456"
          ]
+
+  teacherFwd : Sub University.university (Atom "Teacher") (And (Atom "Person") (Ex "teaches" (Atom "Course")))
+  teacherFwd Mary  _ = (Refl, There (There (There (Here (Refl, Refl)))))
+  teacherFwd Betty _ = (Refl, There (There (There (There (There (Here (Refl, Refl)))))))
+  teacherFwd Hugo  _ = (Refl, There (There (There (There (Here (Refl, Refl))))))
+  teacherFwd CS600 p = absurd p
+  teacherFwd Ph456 p = absurd p
+  teacherFwd C5    p = absurd p
+
+  teacherBwd : Sub University.university (And (Atom "Person") (Ex "teaches" (Atom "Course"))) (Atom "Teacher")
+  teacherBwd Mary  _ = Refl
+  teacherBwd Betty _ = Refl
+  teacherBwd Hugo  _ = Refl
+  teacherBwd CS600 p = absurd (fst p)
+  teacherBwd Ph456 p = absurd (fst p)
+  teacherBwd C5    p = absurd (fst p)
+
+  studentFwd : Sub University.university (Atom "Student") (And (Atom "Person") (Ex "attends" (Atom "Course")))
+  studentFwd Mary  _ = (Refl, There (There (There (There (Here (Refl, Refl))))))
+  studentFwd Betty _ = (Refl, There (There (There (There (Here (Refl, Refl))))))
+  studentFwd Hugo  _ = (Refl, There (There (There (There (Here (Refl, Refl))))))
+  studentFwd CS600 p = absurd p
+  studentFwd Ph456 p = absurd p
+  studentFwd C5    p = absurd p
+
+  studentBwd : Sub University.university (And (Atom "Person") (Ex "attends" (Atom "Course"))) (Atom "Student")
+  studentBwd Mary  _ = Refl
+  studentBwd Betty _ = Refl
+  studentBwd Hugo  _ = Refl
+  studentBwd CS600 p = absurd (fst p)
+  studentBwd Ph456 p = absurd (fst p)
+  studentBwd C5    p = absurd (fst p)
+
+  public export
+  modelsKB : Models University.university (University.tbox, University.abox)
+  modelsKB = ( [ (teacherFwd, teacherBwd), (studentFwd, studentBwd) ]
+             , [ Refl, Refl, (Refl, Refl), Refl, (Refl, Refl)
+               , Refl, Refl, Refl, Refl ]
+             )
 
