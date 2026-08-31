@@ -2,8 +2,11 @@ import Data.List
 import Data.List.Elem
 import Data.List.Quantifiers
 import Decidable.Decidable
+import Data.Rel
 import Data.Void
 import Syntax.PreorderReasoning
+import Decidable.Equality
+
 
 -- syntax
 data Concept : Type where
@@ -26,6 +29,7 @@ record Interp where
   atomDec : (a : String) -> (d : dom) -> Dec $ atom a d
   role    : String -> dom -> dom -> Type
   roleDec : (r : String) -> (d : dom) -> (d' : dom) -> Dec $ role r d d'
+  indiv   : String -> dom
 
 Sat : (i : Interp) -> i.dom -> Concept -> Type
 Sat i d (Atom a)  = i.atom a d
@@ -144,3 +148,124 @@ Sub i c d = (e : i.dom) -> Sat i e c -> Sat i e d
 
 Equiv : (i : Interp) -> Concept -> Concept -> Type
 Equiv i c d = (Sub i c d, Sub i d c)
+
+-- axioms
+data TAxiom : Type where
+  Incl : Concept -> Concept -> TAxiom
+  Eqv  : Concept -> Concept -> TAxiom
+
+TBox : Type
+TBox = List TAxiom
+
+data AAxiom : Type where
+  CA : Concept -> String -> AAxiom
+  RA : String -> String -> String -> AAxiom
+
+ABox : Type
+ABox = List AAxiom
+
+-- interpreting axioms
+SatT : (i : Interp) -> TAxiom -> Type
+SatT i (Incl c d) = Sub i c d
+SatT i (Eqv c d)  = Equiv i c d
+
+SatA : (i : Interp) -> AAxiom -> Type
+SatA i (CA c a)   = Sat i (i.indiv a) c
+SatA i (RA r a b) = i.role r (i.indiv a) (i.indiv b)
+
+Models : Interp -> (TBox, ABox) -> Type
+Models i (t, a) = (All (SatT i) t, All (SatA i) a)
+
+namespace University
+  public export
+  data D = Mary | Betty | Hugo | CS600 | Ph456 | C5
+
+  public export
+  allD : List D
+  allD = [Mary, Betty, Hugo, CS600, Ph456, C5]
+
+  public export
+  totD : (d : D) -> Elem d University.allD
+  totD Mary  = Here
+  totD Betty = There Here
+  totD Hugo  = There $ There Here
+  totD CS600 = There $ There $ There Here
+  totD Ph456 = There $ There $ There $ There Here
+  totD C5    = There $ There $ There $ There $ There Here
+
+  public export
+  atomB : String -> D -> Bool
+  atomB "Person"  Mary  = True
+  atomB "Person"  Betty = True
+  atomB "Person"  Hugo  = True
+  atomB "Student" Mary  = True
+  atomB "Student" Betty = True
+  atomB "Student" Hugo  = True
+  atomB "Teacher" Mary  = True
+  atomB "Teacher" Betty = True
+  atomB "Teacher" Hugo  = True
+  atomB "Course"  CS600 = True
+  atomB "Course"  Ph456 = True
+  atomB "Course"  C5    = True
+  atomB "PGC"     Ph456 = True
+  atomB "UGC"     CS600 = True
+  atomB _         _     = False
+
+  public export
+  atomT : String -> D -> Type
+  atomT a d = atomB a d = True
+
+  public export
+  atomDecT : (a : String) -> (d : D) -> Dec (atomT a d)
+  atomDecT a d = decEq (atomB a d) True
+
+  public export
+  roleB : String -> D -> D -> Bool
+  roleB "teaches" Mary  CS600 = True
+  roleB "teaches" Hugo  Ph456 = True
+  roleB "teaches" Betty C5    = True
+  roleB "attends" Hugo  Ph456 = True
+  roleB "attends" Mary  Ph456 = True
+  roleB "attends" Betty Ph456 = True
+  roleB _         _     _     = False
+
+  public export
+  roleT : String -> D -> D -> Type
+  roleT r d e = roleB r d e = True
+
+  public export
+  roleDecT : (r : String) -> (d, e : D) -> Dec (roleT r d e)
+  roleDecT r d e = decEq (roleB r d e) True
+
+  public export
+  indivD : String -> D
+  indivD "Mary"  = Mary
+  indivD "Betty" = Betty
+  indivD "Hugo"  = Hugo
+  indivD "CS600" = CS600
+  indivD "Ph456" = Ph456
+  indivD _       = C5
+
+  public export
+  university : Interp
+  university = MkI D allD totD atomT atomDecT roleT roleDecT indivD
+
+  public export
+  tbox : TBox
+  tbox = [ Eqv (Atom "Teacher") (And (Atom "Person") (Ex "teaches" (Atom "Course")))
+         , Eqv (Atom "Student") (And (Atom "Person") (Ex "attends" (Atom "Course")))
+         ]
+
+  public export
+  abox : ABox
+  abox = [ CA (Atom "Person") "Mary"
+         , CA (Atom "Course") "CS600"
+         , CA (And (Atom "Course") (Atom "PGC")) "Ph456"
+         , CA (Atom "Person") "Hugo"
+         , CA (And (Atom "Person") (Atom "Teacher")) "Betty"
+         , RA "teaches" "Mary" "CS600"
+         , RA "teaches" "Hugo" "Ph456"
+         , RA "attends" "Betty" "Ph456"
+         , RA "attends" "Mary" "Ph456"
+         ]
+
